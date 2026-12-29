@@ -281,3 +281,119 @@ button{font-family:inherit}
   .piece.detail .pc img{width:132px;max-width:132px}
   .bigrail-row{gap:1.2vw}
 }
+
+/* ==========================================================
+   motion + interaction layer
+   ========================================================== */
+html{scroll-behavior:smooth}
+@media (prefers-reduced-motion:reduce){ html{scroll-behavior:auto} }
+
+/* header: lifts on scroll down, returns on scroll up */
+.bar{transition:transform .34s cubic-bezier(.4,0,.2,1),box-shadow .3s ease,background .3s ease}
+.bar.scrolled{box-shadow:0 1px 0 rgba(17,17,17,.07),0 14px 26px -22px rgba(0,0,0,.55)}
+.bar.hide{transform:translateY(-102%)}
+.bag i{transition:transform .22s ease}
+.bag i.bump{animation:countbump .5s cubic-bezier(.3,1.6,.5,1)}
+@keyframes countbump{0%{transform:scale(1)}38%{transform:scale(1.5)}100%{transform:scale(1)}}
+.bag.pulse{animation:bagpulse .6s ease}
+@keyframes bagpulse{0%{transform:scale(1)}35%{transform:scale(1.14)}100%{transform:scale(1)}}
+
+/* rails feel physical */
+[data-rail],.bigrail-row{
+  overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;
+  touch-action:pan-y;cursor:grab;outline:none;
+}
+[data-rail].grabbing,.bigrail-row.grabbing{cursor:grabbing}
+[data-rail].grabbing img,.bigrail-row.grabbing img{pointer-events:none}
+[data-rail]:focus-visible,.bigrail-row:focus-visible{box-shadow:inset 0 0 0 1px var(--line2)}
+
+/* product + rail pieces react to pointer and press */
+.tile,.piece,.card,.slide,.hang-item{transition:transform .34s cubic-bezier(.4,0,.2,1),color .25s ease}
+.tile .ph img,.piece img,.card img,.slide img,.pdp-media .main{transition:transform .5s cubic-bezier(.4,0,.2,1),filter .5s ease}
+@media (hover:hover){
+  .tile:hover .ph img,.piece:hover img{transform:translateY(-7px) scale(1.035);filter:drop-shadow(0 20px 22px rgba(0,0,0,.13))}
+  .tile:hover .nm{text-decoration:underline;text-underline-offset:3px}
+  .card:hover{transform:translateY(-2px)}
+  .card:hover .add{background:var(--ink);color:#fff}
+  .slide:hover img{transform:translateY(-5px)}
+  .hang-item:hover{color:var(--ink)}
+  .hang-item:hover img{transform:translateY(-4px)}
+  .add:hover,.btn-red:hover{filter:brightness(1.08)}
+}
+.tile:active,.piece:active{transform:scale(.985)}
+.tile:active .ph img,.piece:active img{transform:translateY(-2px) scale(1)}
+.slide:active img{transform:translateY(-1px) scale(.995)}
+.add:active,.btn-red:active,.btn-ghost:active{transform:translateY(1px)}
+
+/* reveal on scroll */
+.reveal{opacity:0;transform:translateY(16px);transition:opacity .65s ease,transform .65s cubic-bezier(.2,.7,.2,1)}
+.reveal.in{opacity:1;transform:none}
+
+/* page entry */
+body.page-enter .hero,body.page-enter .pdp-media,body.page-enter .railpage,body.page-enter .bagwrap{animation:enterpage .5s cubic-bezier(.2,.7,.2,1) both}
+@keyframes enterpage{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+
+/* veil used between pages */
+.veil{position:fixed;inset:0;background:var(--bg);opacity:0;transition:opacity .3s ease;z-index:200;pointer-events:none}
+.veil.on{opacity:1}
+.veil-art{position:fixed;z-index:201;object-fit:contain;pointer-events:none;filter:drop-shadow(0 24px 34px rgba(0,0,0,.16));
+  transition:left .42s cubic-bezier(.4,0,.2,1),top .42s cubic-bezier(.4,0,.2,1),width .42s cubic-bezier(.4,0,.2,1),height .42s cubic-bezier(.4,0,.2,1)}
+
+/* flying item */
+.fly{position:fixed;z-index:120;pointer-events:none;background-repeat:no-repeat;background-size:contain;background-position:center}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,16px);background:var(--ink);color:#fff;
+  font-family:var(--mono);font-size:9.5px;letter-spacing:.05em;padding:11px 14px;display:flex;gap:16px;align-items:center;
+  z-index:130;opacity:0;transition:opacity .26s ease,transform .26s cubic-bezier(.4,0,.2,1);max-width:calc(100vw - 28px)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast button{background:none;border:0;color:#fff;font-family:inherit;font-size:inherit;text-decoration:underline;
+  text-underline-offset:3px;cursor:pointer;padding:0;white-space:nowrap}
+
+/* bag drawer */
+.drawer-scrim{position:fixed;inset:0;background:rgba(17,17,17,.34);opacity:0;pointer-events:none;transition:opacity .32s ease;z-index:90}
+body.drawer-open .drawer-scrim{opacity:1;pointer-events:auto}
+.drawer{position:fixed;top:0;bottom:0;left:0;width:min(90vw,390px);background:var(--bg);z-index:100;
+  transform:translateX(-102%);transition:transform .4s cubic-bezier(.4,0,.2,1);display:flex;flex-direction:column;
+  box-shadow:0 0 60px rgba(0,0,0,.14)}
+body.drawer-open .drawer{transform:none}
+.drawer .dh{display:flex;align-items:center;justify-content:space-between;padding:16px 16px 12px;border-bottom:1px solid var(--line)}
+.drawer .dh b{font-size:13px;font-weight:600}
+.drawer .dx{background:none;border:0;font-size:20px;line-height:1;cursor:pointer;color:var(--ink);padding:2px 4px}
+.drawer-list{flex:1;overflow-y:auto;padding:0 16px}
+.drawer .df{padding:14px 16px 20px;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:10px}
+.drawer .dl{font-family:var(--mono);font-size:8.5px;letter-spacing:.1em;color:var(--mute);text-align:center;text-decoration:underline;text-underline-offset:3px}
+body.drawer-open{overflow:hidden}
+.qty{display:inline-flex;align-items:center;gap:0;margin-top:7px;border:1px solid var(--line2)}
+.qty button{width:24px;height:22px;background:none;border:0;cursor:pointer;font-size:12px;line-height:1;color:var(--ink)}
+.qty b{min-width:22px;text-align:center;font-family:var(--mono);font-size:9.5px;font-weight:400}
+.rm{background:none;border:0;font-family:var(--mono);font-size:8px;color:var(--mute);text-decoration:underline;cursor:pointer;padding:0;margin-top:6px}
+.wa.off{opacity:.4;pointer-events:none}
+
+/* colourway swatches on the product page */
+.swatches{display:flex;align-items:center;gap:9px;margin:0 0 14px}
+.sw{width:19px;height:19px;border-radius:50%;background:var(--c);display:block;position:relative;
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.2);transition:transform .2s ease,box-shadow .2s ease}
+.sw:hover{transform:scale(1.14)}
+.sw.on{box-shadow:inset 0 0 0 1px rgba(0,0,0,.22),0 0 0 2px var(--bg),0 0 0 3px var(--ink)}
+.swatches .micro{margin-inline-start:4px}
+
+/* ---------------- product page: drag to turn the garment ---------------- */
+.turn{position:relative;z-index:1;width:100%;max-width:330px;display:grid;place-items:center;
+  cursor:grab;touch-action:pan-y;outline:none;-webkit-user-select:none;user-select:none;margin:0 auto}
+.turn img{grid-area:1/1;width:100%;max-width:330px;-webkit-user-drag:none}
+.turn .back{opacity:0}
+.turn img{transition:opacity .26s ease,transform .26s ease;will-change:opacity,transform}
+.turn.dragging{cursor:grabbing}
+.turn.dragging img{transition:none}
+.turn:focus-visible{outline:1px dashed var(--line2);outline-offset:10px}
+@media(min-width:900px){.turn,.turn img{max-width:420px}}
+
+/* ---------------- walking models: two-frame loop over the still ---------------- */
+.fig .w1{position:absolute;left:0;top:0;opacity:0;pointer-events:none}
+@media (prefers-reduced-motion: no-preference){
+  .fig.on .w0{animation:stepA 1.25s ease-in-out infinite;animation-delay:calc(var(--i,0) * -.31s)}
+  .fig.on .w1{animation:stepB 1.25s ease-in-out infinite;animation-delay:calc(var(--i,0) * -.31s)}
+}
+@keyframes stepA{0%,40%{opacity:1}50%,90%{opacity:0}100%{opacity:1}}
+@keyframes stepB{0%,40%{opacity:0}50%,90%{opacity:1}100%{opacity:0}}
