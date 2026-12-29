@@ -137,9 +137,18 @@
     document.body.classList.remove('drawer-open');
     var d = document.querySelector('.drawer'); if (d) { d.setAttribute('aria-hidden', 'true'); }
   }
+  function openBag() {
+    try {
+      openDrawer();
+      var d = document.querySelector('.drawer');
+      if (!d || !document.body.classList.contains('drawer-open')) { location.href = 'bag.html'; }
+    } catch (e) {
+      location.href = 'bag.html';
+    }
+  }
   document.addEventListener('click', function (e) {
     var op = e.target.closest('[data-bag-open]');
-    if (op) { e.preventDefault(); openDrawer(); return; }
+    if (op) { e.preventDefault(); openBag(); return; }
     if (e.target.closest('[data-drawer-close]')) { closeDrawer(); }
   });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { closeDrawer(); } });
@@ -164,6 +173,10 @@
   }
   function fly(fromEl, toEl) {
     if (!fromEl || !toEl || reduce) { return; }
+    if (typeof Element === 'undefined' || !Element.prototype.animate) { pulse(toEl); return; }
+    try { flyNow(fromEl, toEl); } catch (e) { pulse(toEl); }
+  }
+  function flyNow(fromEl, toEl) {
     var img = fromEl.tagName === 'IMG' ? fromEl : fromEl.querySelector('img');
     var a = fromEl.getBoundingClientRect(), b = toEl.getBoundingClientRect();
     var g = document.createElement('div');
@@ -183,20 +196,39 @@
 
   /* ---------------- add to bag with feedback ---------------- */
   function bagTarget() { return document.querySelector('.bar .bag') || document.querySelector('[data-bag-count]'); }
-  function doAdd(id, size, btn, originEl, label) {
+  function doAdd(id, size, btn, originEl, label, labEl) {
     add(id, size);
+    /* the acknowledgement happens first and synchronously, so it is on screen
+       before any animation, and it survives anything below failing */
     if (btn) {
-      if (!btn.getAttribute('data-label')) { btn.setAttribute('data-label', btn.textContent); }
+      var face = labEl || btn;
+      if (!face.getAttribute('data-label')) { face.setAttribute('data-label', face.textContent); }
       btn.classList.add('done');
-      btn.textContent = 'أُضيف ✓';
+      face.textContent = 'أُضيف ✓';
       clearTimeout(btn._t);
       btn._t = setTimeout(function () {
         btn.classList.remove('done');
-        btn.textContent = btn.getAttribute('data-label');
+        face.textContent = face.getAttribute('data-label');
       }, 1900);
     }
-    fly(originEl, bagTarget());
-    toast(label || 'تمت الإضافة للحقيبة', 'اعرضي الحقيبة', openDrawer);
+    try { toast((label ? label + ' — مقاس ' + size : 'تمت الإضافة للحقيبة'), 'اعرضي الحقيبة', openBag); } catch (e) {}
+    try { fly(originEl, bagTarget()); } catch (e) {}
+  }
+
+  /* every add button: click on desktop, touchend on phones, never both */
+  function bindAdd(btn, run) {
+    var last = 0;
+    function go(e) {
+      var now = Date.now();
+      if (now - last < 600) { return; }
+      last = now;
+      run(e);
+    }
+    btn.addEventListener('click', go);
+    btn.addEventListener('touchend', function (e) {
+      if (e.cancelable) { e.preventDefault(); }
+      go(e);
+    });
   }
 
   document.querySelectorAll('[data-card]').forEach(function (card) {
@@ -210,7 +242,7 @@
       });
     });
     if (btn) {
-      btn.addEventListener('click', function () {
+      bindAdd(btn, function () {
         var sel = card.querySelector('.size[aria-pressed="true"]');
         doAdd(id, sel ? sel.textContent.trim() : 'L', btn, card.querySelector('img'), P[id] ? P[id].name : '');
       });
@@ -260,6 +292,7 @@
     }
     turn.addEventListener('pointerup', release);
     turn.addEventListener('pointercancel', function () { tDown = false; turn.classList.remove('dragging'); settle(false); });
+    turn._toggle = function () { settle(true); };
     turn.addEventListener('keydown', function (e) {
       if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
         e.preventDefault(); settle(true);
@@ -276,15 +309,10 @@
         c.setAttribute('aria-pressed', 'true');
       });
     });
-    pdpBtn.addEventListener('click', function () {
+    bindAdd(pdpBtn, function () {
       var id = pdpBtn.getAttribute('data-pdp-add');
       var sel = document.querySelector('[data-pdp-sizes] .size[aria-pressed="true"]');
-      var lab = pdpBtn.querySelector('.lab');
-      var old = lab.textContent;
-      doAdd(id, sel ? sel.textContent.trim() : 'L', pdpBtn, document.querySelector('.pdp-media .main'), P[id] ? P[id].name : '');
-      lab.textContent = 'أُضيف إلى الحقيبة ✓';
-      clearTimeout(pdpBtn._t);
-      pdpBtn._t = setTimeout(function () { lab.textContent = old; }, 1900);
+      doAdd(id, sel ? sel.textContent.trim() : 'L', pdpBtn, document.querySelector('.card2 .main'), P[id] ? P[id].name : '', pdpBtn.querySelector('.lab'));
     });
   }
 
@@ -345,13 +373,39 @@
   function dragify(el) {
     if (!el || el._drag) { return; }
     el._drag = true;
-    var sign, down = false, startX = 0, startLeft = 0, lastX = 0, lastT = 0, v = 0, moved = false, raf = 0;
     el.setAttribute('tabindex', '0');
+
+    var raf = 0, moved = false;
+
+    /* velocity is measured on how far the rail has actually travelled, so the
+       same code works whichever way the browser counts scrollLeft */
+    function snapTo(vAbs) {
+      var sign = rtlSign(el);
+      var pts = snapPoints(el);
+      var start = Math.abs(el.scrollLeft);
+      var max = el.scrollWidth - el.clientWidth;
+      var throwPx = Math.max(-500, Math.min(500, (vAbs || 0) * 210));
+      var target = Math.max(0, Math.min(max, start + throwPx));
+      var best = start;
+      if (pts.length) {
+        var aim = Math.abs(throwPx) < 40 ? start : target;
+        best = pts.reduce(function (a, b) { return Math.abs(b - aim) < Math.abs(a - aim) ? b : a; }, pts[0]);
+      } else if (Math.abs(throwPx) >= 40) {
+        best = target;
+      }
+      el.style.scrollSnapType = 'none';
+      animateTo(el, best, sign, Math.abs(throwPx) < 40 ? 300 : 480);
+      setTimeout(function () { el.style.scrollSnapType = ''; }, 520);
+    }
+
+    /* ---- mouse: a mouse drag does not scroll a box, so we move it ourselves.
+            The rail follows the pointer exactly, as it does under a finger. ---- */
+    var down = false, startX = 0, startLeft = 0, lastT = 0, lastAbs = 0, vAbs = 0;
     el.addEventListener('pointerdown', function (e) {
-      if (e.pointerType === 'mouse' && e.button !== 0) { return; }
-      sign = rtlSign(el);
-      down = true; moved = false;
-      startX = lastX = e.clientX; startLeft = el.scrollLeft; lastT = performance.now(); v = 0;
+      if (e.pointerType !== 'mouse' || e.button !== 0) { return; }
+      down = true; moved = false; vAbs = 0;
+      startX = e.clientX; startLeft = el.scrollLeft;
+      lastAbs = Math.abs(startLeft); lastT = performance.now();
       cancelAnimationFrame(raf);
       el.style.scrollSnapType = 'none';
       el.classList.add('grabbing');
@@ -360,46 +414,61 @@
       if (!down) { return; }
       var dx = e.clientX - startX;
       if (Math.abs(dx) > 5) { moved = true; }
-      el.scrollLeft = startLeft - sign * dx;
-      var now = performance.now(), dt = now - lastT;
-      if (dt > 0) { v = (e.clientX - lastX) / dt; lastX = e.clientX; lastT = now; }
+      el.scrollLeft = startLeft - dx;
+      var now = performance.now(), dt = now - lastT, a = Math.abs(el.scrollLeft);
+      if (dt > 0) { vAbs = (a - lastAbs) / dt; lastAbs = a; lastT = now; }
     });
-    function release() {
+    function mouseUp() {
       if (!down) { return; }
       down = false;
       el.classList.remove('grabbing');
-      var pts = snapPoints(el);
-      var vv = Math.max(-2.4, Math.min(2.4, v));
-      var vel = vv * 210;
-      var start = Math.abs(el.scrollLeft);
-      var target = start - vel * sign;
-      var max = el.scrollWidth - el.clientWidth;
-      target = Math.max(0, Math.min(max, target));
-      var best = pts.length ? pts.reduce(function (a, b) { return Math.abs(b - target) < Math.abs(a - target) ? b : a; }, pts[0]) : target;
-      if (Math.abs(vel) < 40) {
-        var near = pts.length ? pts.reduce(function (a, b) { return Math.abs(b - start) < Math.abs(a - start) ? b : a; }, pts[0]) : start;
-        animateTo(el, near, sign, 320);
-      } else {
-        animateTo(el, best, sign, 520);
-      }
-      setTimeout(function () { el.style.scrollSnapType = ''; }, 560);
-      v = 0;
+      snapTo(vAbs);
+      vAbs = 0;
     }
-    el.addEventListener('pointerup', release);
-    el.addEventListener('pointercancel', release);
-    el.addEventListener('pointerleave', function () { if (down) { release(); } });
+    el.addEventListener('pointerup', mouseUp);
+    el.addEventListener('pointercancel', mouseUp);
+    el.addEventListener('pointerleave', function () { if (down) { mouseUp(); } });
+
+    /* ---- touch: the browser pans the rail natively (this is the part that works
+            with no JavaScript at all). We only measure the throw and settle it. ---- */
+    var touching = false, tX = 0, tLastT = 0, tLastAbs = 0, tV = 0;
+    el.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) { return; }
+      touching = true; moved = false; tV = 0;
+      tX = e.touches[0].clientX;
+      tLastAbs = Math.abs(el.scrollLeft); tLastT = performance.now();
+      cancelAnimationFrame(raf);
+    }, { passive: true });
+    el.addEventListener('touchmove', function (e) {
+      if (!touching || e.touches.length !== 1) { return; }
+      if (Math.abs(e.touches[0].clientX - tX) > 6) { moved = true; }
+      var now = performance.now(), dt = now - tLastT, a = Math.abs(el.scrollLeft);
+      if (dt > 0) { tV = (a - tLastAbs) / dt; tLastAbs = a; tLastT = now; }
+    }, { passive: true });
+    function touchEnd() {
+      if (!touching) { return; }
+      touching = false;
+      snapTo(tV);
+      tV = 0;
+    }
+    el.addEventListener('touchend', touchEnd);
+    el.addEventListener('touchcancel', touchEnd);
+
     el.addEventListener('click', function (e) {
       if (moved) { e.preventDefault(); e.stopPropagation(); moved = false; }
     }, true);
     el.addEventListener('keydown', function (e) {
-      var s = rtlSign(el);
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
-        e.preventDefault();
-        var step = (e.key === 'ArrowLeft' ? -1 : 1) * Math.min(el.clientWidth * 0.7, 320);
-        el.scrollLeft = el.scrollLeft - s * step;
-      }
+      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') { return; }
+      e.preventDefault();
+      var sign = rtlSign(el);
+      var max = el.scrollWidth - el.clientWidth;
+      var cur = Math.abs(el.scrollLeft);
+      var step = Math.min(el.clientWidth * 0.7, 320);
+      var next = Math.max(0, Math.min(max, cur + (e.key === 'ArrowRight' ? step : -step)));
+      el.scrollLeft = sign * next;
     });
   }
+
   document.querySelectorAll('[data-rail], .bigrail-row').forEach(dragify);
 
   /* ticks + hang sync on the hero rail */
@@ -497,6 +566,64 @@
     e.preventDefault();
     transitionTo(href, a);
   });
+
+
+  /* ---------------- product gallery: thumbs swap the card image ---------------- */
+  (function () {
+    var gal = document.querySelector('[data-gal]');
+    if (!gal) { return; }
+    var front = document.querySelector('.card2 .main.front');
+    var back = document.querySelector('.card2 .main.back');
+    var thumbs = [].slice.call(gal.querySelectorAll('[data-src]'));
+    thumbs.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var src = b.getAttribute('data-src');
+        if (!front || !src) { return; }
+        front.src = src;
+        front.style.opacity = '1';
+        if (back) { back.style.opacity = '0'; }
+        var t = document.querySelector('[data-turn]');
+        if (t) { t.classList.remove('flipped'); t.setAttribute('aria-pressed', 'false'); }
+        thumbs.forEach(function (o) { o.setAttribute('aria-pressed', o === b ? 'true' : 'false'); });
+      });
+    });
+    var vb = document.querySelectorAll('.views .vpill');
+    [].forEach.call(vb, function (v) {
+      v.addEventListener('click', function () {
+        if (v.hasAttribute('data-see-back')) { return; }
+        var t = document.querySelector('[data-turn]');
+        if (t) { t.classList.remove('flipped'); }
+        [].forEach.call(vb, function (o) { o.classList.toggle('on', o === v); });
+      });
+    });
+  })();
+
+  /* ---------------- look screen: view control, add-all, see-the-back ---------------- */
+  (function () {
+    var all = document.querySelector('[data-add-all]');
+    if (all) {
+      bindAdd(all, function () {
+        var n = 0;
+        [].forEach.call(document.querySelectorAll('.pieces [data-card]'), function (c) {
+          var sel = c.querySelector('.size[aria-pressed="true"]');
+          add(c.getAttribute('data-card'), sel ? sel.textContent.trim() : 'L');
+          n++;
+        });
+        if (!all.getAttribute('data-label')) { all.setAttribute('data-label', all.textContent); }
+        all.classList.add('done'); all.textContent = 'أُضيف ✓';
+        clearTimeout(all._t);
+        all._t = setTimeout(function () { all.classList.remove('done'); all.textContent = all.getAttribute('data-label'); }, 1900);
+        try { toast('أضفتي ' + n + ' قطع للحقيبة', 'اعرضي الحقيبة', openBag); } catch (e) {}
+      });
+    }
+    var sb = document.querySelector('[data-see-back]');
+    if (sb) {
+      sb.addEventListener('click', function () {
+        var t = document.querySelector('[data-turn]');
+        if (t && t._toggle) { t._toggle(); }
+      });
+    }
+  })();
 
   /* ---------------- boot ---------------- */
   if (!reduce) { document.body.classList.add('page-enter'); }
