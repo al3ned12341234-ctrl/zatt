@@ -312,7 +312,7 @@
     bindAdd(pdpBtn, function () {
       var id = pdpBtn.getAttribute('data-pdp-add');
       var sel = document.querySelector('[data-pdp-sizes] .size[aria-pressed="true"]');
-      doAdd(id, sel ? sel.textContent.trim() : 'L', pdpBtn, document.querySelector('.card2 .main'), P[id] ? P[id].name : '', pdpBtn.querySelector('.lab'));
+      doAdd(id, sel ? sel.textContent.trim() : 'L', pdpBtn, document.querySelector('.pdp-media .main'), P[id] ? P[id].name : '', pdpBtn.querySelector('.lab'));
     });
   }
 
@@ -572,8 +572,8 @@
   (function () {
     var gal = document.querySelector('[data-gal]');
     if (!gal) { return; }
-    var front = document.querySelector('.card2 .main.front');
-    var back = document.querySelector('.card2 .main.back');
+    var front = document.querySelector('.pdp-media .main.front');
+    var back = document.querySelector('.pdp-media .main.back');
     var thumbs = [].slice.call(gal.querySelectorAll('[data-src]'));
     thumbs.forEach(function (b) {
       b.addEventListener('click', function () {
@@ -642,3 +642,25 @@
     }, { rootMargin: '120px' });
     figs.forEach(function (f) { io.observe(f); });
   })();
+
+/* home rail: a tap focuses the garment, the pill under it is the only link */
+(function () {
+  var row = document.querySelector('[data-hrow]');
+  if (!row) return;
+  var items = [].slice.call(row.querySelectorAll('.hi'));
+  function focus(el) {
+    if (!el || el.classList.contains('big')) return;
+    items.forEach(function (i) { i.classList.remove('big'); });
+    el.classList.add('big');
+  }
+  items.forEach(function (el) {
+    el.addEventListener('click', function (e) {
+      if (e.target.closest && e.target.closest('.hpill')) return;
+      e.preventDefault();
+      focus(el);
+    });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); focus(el); }
+    });
+  });
+})();
